@@ -103,6 +103,12 @@ interface Strings {
     val gamePaused: String
     val gamePausedMessage: String
     val resume: String
+    val pause: String
+
+    // Accessibility
+    val row: String
+    val column: String
+    val cellEmpty: String
 
     // Statistics
     val statisticsTitle: String
@@ -233,6 +239,11 @@ object StringsCa : Strings {
     override val gamePaused = "Joc en pausa"
     override val gamePausedMessage = "Prem reprendre per continuar jugant"
     override val resume = "Reprendre"
+    override val pause = "Pausar"
+
+    override val row = "Fila"
+    override val column = "Columna"
+    override val cellEmpty = "buida"
 
     override val statisticsTitle = "📊 Estadístiques"
     override val gamesCompleted = "Partides completades:"
@@ -358,6 +369,11 @@ object StringsEs : Strings {
     override val gamePaused = "Juego en pausa"
     override val gamePausedMessage = "Pulsa reanudar para continuar jugando"
     override val resume = "Reanudar"
+    override val pause = "Pausar"
+
+    override val row = "Fila"
+    override val column = "Columna"
+    override val cellEmpty = "vacía"
 
     override val statisticsTitle = "📊 Estadísticas"
     override val gamesCompleted = "Partidas completadas:"
@@ -484,6 +500,11 @@ object StringsEn : Strings {
     override val gamePaused = "Game Paused"
     override val gamePausedMessage = "Press resume to continue playing"
     override val resume = "Resume"
+    override val pause = "Pause"
+
+    override val row = "Row"
+    override val column = "Column"
+    override val cellEmpty = "empty"
 
     override val statisticsTitle = "📊 Statistics"
     override val gamesCompleted = "Games completed:"

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 
 enum class NotesMode {
@@ -575,7 +578,7 @@ fun GameScreen(
                         ) {
                             Icon(
                                 imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                contentDescription = if (isPaused) "Reprendre" else "Pausar",
+                                contentDescription = if (isPaused) strings.resume else strings.pause,
                                 modifier = Modifier.size((24 * scale).dp)
                             )
                         }
@@ -1019,23 +1022,26 @@ fun GameScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                            contentDescription = if (isPaused) "Reprendre" else "Pausar",
-                            modifier = Modifier
-                                .size((24 * scale).dp)
-                                .clickable {
-                                    if (isPaused) {
-                                        startTimeOffset = pausedAtSeconds
-                                        isPaused = false
-                                    } else {
-                                        isPaused = true
-                                        pausedAtSeconds = currentElapsedSeconds
-                                        showPauseDialog = true
-                                    }
+                        IconButton(
+                            onClick = {
+                                if (isPaused) {
+                                    startTimeOffset = pausedAtSeconds
+                                    isPaused = false
+                                } else {
+                                    isPaused = true
+                                    pausedAtSeconds = currentElapsedSeconds
+                                    showPauseDialog = true
                                 }
-                        )
-                        Spacer(modifier = Modifier.width((8 * scale).dp))
+                            },
+                            modifier = Modifier.size((36 * scale).dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                contentDescription = if (isPaused) strings.resume else strings.pause,
+                                modifier = Modifier.size((24 * scale).dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width((4 * scale).dp))
                         if (isZenMode) {
                             Text(
                                 text = "${strings.moves}: $moveCount",
@@ -1690,6 +1696,7 @@ fun SudokuBoard(
     onCellLongClick: ((Int, Int) -> Unit)? = null
 ) {
     val scale = AdaptiveSizes.getScaleFactor()
+    val strings = rememberStrings()
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp
     val cellSize = (screenWidthDp - 32) / 9
@@ -1741,6 +1748,9 @@ fun SudokuBoard(
                                     else -> Color.White
                                 }
                             )
+                            .semantics {
+                                contentDescription = "${strings.row} ${row + 1}, ${strings.column} ${col + 1}: ${if (cell.value != 0) cell.value else strings.cellEmpty}"
+                            }
                             .combinedClickable(
                                 onClick = { onCellClick(row, col) },
                                 onLongClick = { onCellLongClick?.invoke(row, col) }
@@ -1781,6 +1791,13 @@ fun SudokuBoard(
                                             size.height
                                         ),
                                         strokeWidth = rightBorder.toPx()
+                                    )
+                                }
+
+                                if (isSelected) {
+                                    drawRect(
+                                        color = Color.Black,
+                                        style = Stroke(width = 4.dp.toPx() * scale)
                                     )
                                 }
                             },
