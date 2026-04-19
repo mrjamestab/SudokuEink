@@ -109,6 +109,7 @@ interface Strings {
     val row: String
     val column: String
     val cellEmpty: String
+    val selected: String
 
     // Statistics
     val statisticsTitle: String
@@ -244,6 +245,7 @@ object StringsCa : Strings {
     override val row = "Fila"
     override val column = "Columna"
     override val cellEmpty = "buida"
+    override val selected = "seleccionada"
 
     override val statisticsTitle = "📊 Estadístiques"
     override val gamesCompleted = "Partides completades:"
@@ -374,6 +376,7 @@ object StringsEs : Strings {
     override val row = "Fila"
     override val column = "Columna"
     override val cellEmpty = "vacía"
+    override val selected = "seleccionada"
 
     override val statisticsTitle = "📊 Estadísticas"
     override val gamesCompleted = "Partidas completadas:"
@@ -505,6 +508,7 @@ object StringsEn : Strings {
     override val row = "Row"
     override val column = "Column"
     override val cellEmpty = "empty"
+    override val selected = "selected"
 
     override val statisticsTitle = "📊 Statistics"
     override val gamesCompleted = "Games completed:"

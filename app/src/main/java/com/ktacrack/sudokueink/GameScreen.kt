@@ -1749,7 +1749,7 @@ fun SudokuBoard(
                                 }
                             )
                             .semantics {
-                                contentDescription = "${strings.row} ${row + 1}, ${strings.column} ${col + 1}: ${if (cell.value != 0) cell.value else strings.cellEmpty}"
+                                contentDescription = "${strings.row} ${row + 1}, ${strings.column} ${col + 1}: ${if (cell.value != 0) cell.value else strings.cellEmpty}${if (isSelected) ", ${strings.selected}" else ""}"
                             }
                             .combinedClickable(
                                 onClick = { onCellClick(row, col) },
