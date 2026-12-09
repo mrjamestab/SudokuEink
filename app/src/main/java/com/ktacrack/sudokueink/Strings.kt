@@ -59,6 +59,8 @@ interface Strings {
     val reset: String
     val moves: String
     val pencil: String
+    val writingPanel: String
+    val gameActions: String
     val pencilOn: String
     val pencilOff: String
     val notesOn: String
@@ -96,6 +98,8 @@ interface Strings {
     val backToMenu: String
     val continue_: String
     val error: String
+    val incorrectDigit: String
+    val inkNotRecognized: String
     val errorMessage: String
     val review: String
     val timeUp: String
@@ -198,6 +202,8 @@ object StringsCa : Strings {
     override val reset = "Reiniciar Sudoku"
     override val moves = "Moviments"
     override val pencil = "Llapis"
+    override val writingPanel = "Dibuix"
+    override val gameActions = "Opcions de partida"
     override val pencilOn = "Llapis ON"
     override val pencilOff = "Llapis OFF"
     override val notesOn = "Notes ON"
@@ -223,6 +229,8 @@ object StringsCa : Strings {
     override val backToMenu = "Tornar al menú"
     override val continue_ = "Continuar"
     override val error = "❌ Hi ha errors!"
+    override val incorrectDigit = "Número incorrecte"
+    override val inkNotRecognized = "No s’ha reconegut el número. Torna’l a escriure."
     override val errorMessage = "El tauler està complet però té números incorrectes. Revisa les cel·les!"
     override val review = "Revisar"
     override val timeUp = "⏰ Temps esgotat!"
@@ -328,6 +336,8 @@ object StringsEs : Strings {
     override val reset = "Reiniciar Sudoku"
     override val moves = "Movimientos"
     override val pencil = "Lápiz"
+    override val writingPanel = "Dibujo"
+    override val gameActions = "Opciones de partida"
     override val pencilOn = "Lápiz ON"
     override val pencilOff = "Lápiz OFF"
     override val notesOn = "Notas ON"
@@ -354,6 +364,8 @@ object StringsEs : Strings {
     override val backToMenu = "Volver al menú"
     override val continue_ = "Continuar"
     override val error = "❌ ¡Hay errores!"
+    override val incorrectDigit = "Número incorrecto"
+    override val inkNotRecognized = "No se ha reconocido el número. Vuelve a escribirlo."
     override val errorMessage = "El tablero está completo pero tiene números incorrectos. ¡Revisa las celdas!"
     override val review = "Revisar"
     override val timeUp = "⏰ ¡Tiempo agotado!"
@@ -460,6 +472,8 @@ object StringsEn : Strings {
     override val reset = "Reset Sudoku"
     override val moves = "Movements"
     override val pencil = "Pencil"
+    override val writingPanel = "Drawing"
+    override val gameActions = "Game options"
     override val pencilOn = "Pencil ON"
     override val pencilOff = "Pencil OFF"
     override val notesOn = "Notes ON"
@@ -486,6 +500,8 @@ object StringsEn : Strings {
     override val backToMenu = "Back to menu"
     override val continue_ = "Continue"
     override val error = "❌ There are errors!"
+    override val incorrectDigit = "Incorrect number"
+    override val inkNotRecognized = "Number not recognized. Try writing it again."
     override val errorMessage = "The board is complete but has incorrect numbers. Review the cells!"
     override val review = "Review"
     override val timeUp = "⏰ Time's up!"

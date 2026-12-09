@@ -2,7 +2,6 @@ package com.ktacrack.sudokueink
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,29 +10,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import java.util.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 
 
 enum class NotesMode {
@@ -55,8 +56,6 @@ fun GameScreen(
 
     var resetTrigger by remember { mutableIntStateOf(0) }  // mutableIntStateOf
     var resetTimerTrigger by remember(resetTrigger) { mutableIntStateOf(0) }
-
-    val dailyGame = DailySudokuManager.generateDailySudoku() // Retorna daily sudoku
 
     // Intentar carregar partida guardada
     val savedGame = remember(resetTrigger, isZenMode) {
@@ -122,15 +121,14 @@ fun GameScreen(
         )
     }
 
-    var hadErrorsDuringGame by remember { mutableStateOf(false) }
+    var hadErrorsDuringGame by remember(resetTrigger) { mutableStateOf(false) }
     var selectedCell by remember(resetTrigger) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var selectedNumber by remember(resetTrigger) { mutableStateOf<Int?>(null) }
+    var inkRevision by remember(resetTrigger) { mutableIntStateOf(0) }
     var moveCount by remember(resetTrigger) { mutableIntStateOf(savedGame?.moveCount ?: 0) }
     var showVictoryDialog by remember(resetTrigger) { mutableStateOf(false) }
-    var showErrorDialog by remember(resetTrigger) { mutableStateOf(false) }
     var showTimeoutDialog by remember(resetTrigger) { mutableStateOf(false) }
     var showResumeDialog by remember(resetTrigger) { mutableStateOf(savedGame != null) }
-    var showDrawingCanvas by remember { mutableStateOf(false) }
+    var showDrawingCanvas by remember(resetTrigger) { mutableStateOf(false) }
     var isPencilMode by remember(resetTrigger) { mutableStateOf(false) }
 
     // ✅ ESBORRADES: showAchievementUnlocked i unlockedAchievement (no s'usaven)
@@ -433,6 +431,50 @@ fun GameScreen(
         }
     }
 
+    fun updateCell(row: Int, col: Int, updated: SudokuCell) {
+        if (updated == boardState[row][col]) return
+        updateBoard(boardState.mapIndexed { r, cells ->
+            if (r == row) cells.mapIndexed { c, cell -> if (c == col) updated else cell }
+            else cells
+        })
+    }
+
+    fun eraseCell(row: Int, col: Int) {
+        val cell = boardState[row][col]
+        if (!isPaused && !cell.isFixed) updateCell(row, col, cell.copy(value = 0, notes = emptySet()))
+    }
+
+    fun eraseStruckValue(row: Int, col: Int, writtenValue: Int): Boolean {
+        val cell = boardState[row][col]
+        if (isPaused || cell.value != writtenValue || !cell.isIncorrect(solution[row][col])) return false
+        updateCell(row, col, cell.copy(value = 0))
+        return true
+    }
+
+    fun enterDigit(row: Int, col: Int, digit: Int) {
+        val cell = boardState[row][col]
+        if (isPaused || cell.isFixed || digit !in 1..9) return
+
+        val updated = if (notesMode == NotesMode.MANUAL) {
+            val notes = if (digit in cell.notes) cell.notes - digit else cell.notes + digit
+            cell.copy(notes = notes)
+        } else {
+            if (digit != solution[row][col]) hadErrorsDuringGame = true
+            cell.copy(value = digit, notes = emptySet())
+        }
+
+        updateCell(row, col, updated)
+    }
+
+    val selectPenCell: (Int, Int) -> Unit = { row, col -> selectedCell = row to col }
+    val recognizePenDigit: (Int, Int, Int) -> Unit = { row, col, digit ->
+        if (digit in 1..9) {
+            enterDigit(row, col, digit)
+        } else {
+            Toast.makeText(context, strings.inkNotRecognized, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(timeLimitSeconds, currentElapsedSeconds, showVictoryDialog) {
         if (timeLimitSeconds != null &&
             !showVictoryDialog &&
@@ -482,866 +524,137 @@ fun GameScreen(
                 }
                 pendingVictoryDialog = true
 
-            } else {
-                hadErrorsDuringGame = true
-                showErrorDialog = true
             }
         }
     }
 
-    if (isLandscape) {
-        // LAYOUT HORITZONTAL
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding((16 * scale).dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1.5f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Spacer(modifier = Modifier.height((46 * scale).dp))
+    val difficultyName = when (difficulty) {
+        Difficulty.EASY -> strings.difficultyEasy
+        Difficulty.MEDIUM -> strings.difficultyMedium
+        Difficulty.HARD -> strings.difficultyHard
+    }
+    val selectedEntry = selectedCell?.let { (row, col) -> boardState[row][col] }
+    val canEnter = !isPaused && selectedEntry?.isFixed == false
+    val hasEntry = selectedEntry?.let { it.value != 0 || it.notes.isNotEmpty() } == true
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(x = (10 * scale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Esquerra: Tornar
-                    Button(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .width((160 * scale).dp)
-                            .height((50 * scale).dp)
-                    ) {
-                        Text(strings.back, fontSize = (20 * scale).sp)
-                    }
-
-                    // Centre: Títol Daily (o buit)
-                    if (isDaily) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = strings.dailySudokuTitle,
-                                fontSize = (28 * scale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFF9800)
-                            )
-                            Text(
-                                text = DailySudokuManager.getTodayFormatted(),
-                                fontSize = (18 * scale).sp,
-                                color = Color.Gray
-                            )
-                        }
+    PuzzleGameLayout(
+        landscape = isLandscape,
+        header = {
+            PuzzleHeader(
+                title = if (isDaily) strings.dailySudokuTitle else difficultyName,
+                detail = if (isDaily) "${DailySudokuManager.getTodayFormatted()} · $difficultyName" else null,
+                progress = if (isZenMode) "${strings.moves} · $moveCount" else displayTimerText,
+                paused = isPaused,
+                canReset = !isPaused,
+                isDaily = isDaily,
+                strings = strings,
+                onBack = onBack,
+                onPause = {
+                    if (isPaused) {
+                        startTimeOffset = pausedAtSeconds
+                        isPaused = false
                     } else {
-                        Spacer(modifier = Modifier.width((1).dp))  // Buit si no és daily
-                    }
-
-                    // Dreta: Spacer equilibrador (nou joc està a la columna dreta)
-                    Spacer(modifier = Modifier.width((160 * scale).dp))
-                }
-
-                Spacer(modifier = Modifier.height((8 * scale).dp))
-
-                // Títol dificultat + Timer (sense el bloc isDaily que estava aquí)
-                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = when (difficulty) {
-                            Difficulty.EASY -> strings.difficultyEasy
-                            Difficulty.MEDIUM -> strings.difficultyMedium
-                            Difficulty.HARD -> strings.difficultyHard
-                        },
-                        modifier = Modifier.padding(bottom = 0.dp),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = (24 * scale).sp)
-                    )
-                    // Timer
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(top = 0.dp)
-                    ) {
-                        IconButton(
-                            onClick = {
-                                if (isPaused) {
-                                    startTimeOffset = pausedAtSeconds
-                                    isPaused = false
-                                } else {
-                                    isPaused = true
-                                    pausedAtSeconds = currentElapsedSeconds
-                                    showPauseDialog = true
-                                }
-                            },
-                            modifier = Modifier.size((36 * scale).dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                contentDescription = if (isPaused) strings.resume else strings.pause,
-                                modifier = Modifier.size((24 * scale).dp)
-                            )
-                        }
-
-                        //  MODIFICAT: condicional per Mode Zen
-                        if (isZenMode) {
-                            Text(
-                                text = "${strings.moves}: $moveCount",
-                                fontSize = (24 * scale).sp,
-                                color = Color(0xFF4CAF50)
-                            )
-                        } else {
-                            Text(text = displayTimerText, fontSize = (24 * scale).sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(0.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SudokuBoard(
-                        board = boardState,
-                        selectedCell = selectedCell,
-                        onCellClick = { row, col ->
-                            if (!isPaused && !boardState[row][col].isFixed) {
-                                if (isPencilMode) {
-                                    selectedCell = Pair(row, col)
-                                    showDrawingCanvas = true
-                                } else {
-                                    selectedCell = Pair(row, col)
-                                }
-                            }
-                        },
-                        onCellLongClick = { row, col ->
-                            if (!isPaused && notesMode == NotesMode.AUTO && !boardState[row][col].isFixed) {
-                                val validNotes = getValidNotesForCell(row, col)
-                                updateBoard(
-                                    boardState.mapIndexed { r, rowList ->
-                                        rowList.mapIndexed { c, cell ->
-                                            if (r == row && c == col) {
-                                                cell.copy(notes = validNotes, value = 0)
-                                            } else {
-                                                cell
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width((16 * scale).dp))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top
-            ) {
-                Spacer(modifier = Modifier.height((36 * scale).dp))
-                if(!isDaily) {
-                    Button(
-                        onClick = {
-                            shouldSaveOnExit = false
-                            GameStateManager.clearGame(context, mode, difficulty, isDaily, isZenMode)
-                            resetTrigger++
-                            hadErrorsDuringGame = false
-                        },
-                        modifier = Modifier.fillMaxWidth().height((50 * scale).dp)
-                    ) {
-                        Text(strings.newGame, fontSize = (20 * scale).sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height((6 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            moveHistory.clear()
-                            boardState = initialBoard.map { row -> row.map { cell -> cell.copy() } }
-                            selectedCell = null
-                            selectedNumber = null
-                            moveCount = 0  // Resetear també moviments
-                            hadErrorsDuringGame = false
-                            hintsRemaining = when (difficulty) {
-                                Difficulty.EASY -> 5
-                                Difficulty.MEDIUM -> 3
-                                Difficulty.HARD -> 1
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height((50 * scale).dp)
-                ) {
-                    Text(strings.reset, fontSize = (20 * scale).sp)
-                }
-
-                Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                // Números grid 3x3
-                Column {
-                    for (rowNum in 0 until 3) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            for (colNum in 0 until 3) {
-                                val number = rowNum * 3 + colNum + 1
-                                Button(
-                                    onClick = {
-                                        if (!isPaused) {
-                                            selectedCell?.let { (row, col) ->
-                                                if (!boardState[row][col].isFixed) {
-                                                    selectedNumber = number
-                                                    updateBoard(
-                                                        boardState.mapIndexed { r, rowList ->
-                                                            rowList.mapIndexed { c, cell ->
-                                                                if (r == row && c == col) {
-                                                                    when (notesMode) {
-                                                                        NotesMode.MANUAL -> {
-                                                                            val newNotes = if (cell.notes.contains(number)) {
-                                                                                cell.notes - number
-                                                                            } else {
-                                                                                cell.notes + number
-                                                                            }
-                                                                            cell.copy(notes = newNotes)
-                                                                        }
-                                                                        NotesMode.AUTO -> {
-                                                                            cell.copy(value = number, notes = emptySet())
-                                                                        }
-                                                                        NotesMode.OFF -> {
-                                                                            cell.copy(value = number, notes = emptySet())
-                                                                        }
-                                                                    }
-                                                                } else {
-                                                                    cell
-                                                                }
-                                                            }
-                                                        }
-                                                    )
-                                                    if (notesMode != NotesMode.MANUAL) {
-                                                        selectedCell = null
-                                                    }
-                                                    selectedNumber = null
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size((50 * scale).dp)
-                                        .padding((2 * scale).dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selectedNumber == number) Color.Black else Color.White,
-                                        contentColor = if (selectedNumber == number) Color.White else Color.Black
-                                    ),
-                                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) {
-                                    Text(text = number.toString(), fontSize = (32 * scale).sp)
-                                }
-                            }
-                        }
-                        if (rowNum < 2) {
-                            Spacer(modifier = Modifier.height((8 * scale).dp))
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height((24 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            isPencilMode = !isPencilMode
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((50 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isPencilMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        contentColor = if (isPencilMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(
-                        if (isPencilMode) strings.pencilOn else strings.pencilOff,
-                        fontSize = (20 * scale).sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height((8 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            notesMode = when (notesMode) {
-                                NotesMode.OFF -> NotesMode.MANUAL
-                                NotesMode.MANUAL -> {
-                                    showAutoNotesDialog = true
-                                    NotesMode.AUTO
-                                }
-                                NotesMode.AUTO -> NotesMode.OFF
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((50 * scale).dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = when (notesMode) {
-                            NotesMode.OFF -> MaterialTheme.colorScheme.surface
-                            else -> MaterialTheme.colorScheme.primary
-                        },
-                        contentColor = when (notesMode) {
-                            NotesMode.OFF -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.onPrimary
-                        }
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(
-                        text = when (notesMode) {
-                            NotesMode.OFF -> strings.notesOff
-                            NotesMode.MANUAL -> strings.notesManual
-                            NotesMode.AUTO -> strings.notesAuto
-                        },
-                        fontSize = (20 * scale).sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height((8 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            selectedCell?.let { (row, col) ->
-                                if (!boardState[row][col].isFixed) {
-                                    updateBoard(
-                                        boardState.mapIndexed { r, rowList ->
-                                            rowList.mapIndexed { c, cell ->
-                                                if (r == row && c == col) {
-                                                    cell.copy(value = 0, notes = emptySet())
-                                                } else {
-                                                    cell
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height((50 * scale).dp)
-                ) {
-                    Text(strings.erase, fontSize = (20 * scale).sp)
-                }
-
-                Spacer(modifier = Modifier.height((8 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused && hintsRemaining > 0) {
-                            val emptyCells = mutableListOf<Pair<Int, Int>>()
-                            for (r in 0 until 9) {
-                                for (c in 0 until 9) {
-                                    if (boardState[r][c].value == 0 && !boardState[r][c].isFixed) {
-                                        emptyCells.add(Pair(r, c))
-                                    }
-                                }
-                            }
-                            if (emptyCells.isNotEmpty()) {
-                                val (r, c) = emptyCells.random()
-                                updateBoard(
-                                    boardState.mapIndexed { row, rowList ->
-                                        rowList.mapIndexed { col, cell ->
-                                            if (row == r && col == c) {
-                                                cell.copy(value = solution[r][c], notes = emptySet())
-                                            } else {
-                                                cell
-                                            }
-                                        }
-                                    }
-                                )
-                                hintsRemaining--
-                            }
-                        }
-                    },
-                    enabled = hintsRemaining > 0,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((50 * scale).dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text("${strings.hint} ($hintsRemaining)", fontSize = (20 * scale).sp)
-                }
-
-                Spacer(modifier = Modifier.height((8 * scale).dp))
-
-                Button(
-                    onClick = {
-                        if (!isPaused && moveHistory.isNotEmpty()) {
-                            boardState = moveHistory.removeAt(moveHistory.lastIndex)
-                        }
-                    },
-                    enabled = moveHistory.isNotEmpty(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((50 * scale).dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(strings.undo, fontSize = (20 * scale).sp)
-                }
-            }
-        }
-    } else {
-        // LAYOUT VERTICAL
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding((16 * scale).dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height((42 * scale).dp))
-
-            // FILA 1: Tornar | Títol Daily | Nou Joc
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Esquerra: Tornar
-                Button(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .width((160 * scale).dp),
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text(strings.back, fontSize = (24 * scale).sp)
-                }
-
-                // Centre: Títol Daily
-                if (isDaily) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((0 * scale).dp)
-                    ) {
-                        Text(
-                            text = strings.dailySudokuTitle,
-                            fontSize = (24 * scale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFF9800)
-                        )
-                        Text(
-                            text = DailySudokuManager.getTodayFormatted(),
-                            fontSize = (20 * scale).sp,
-                            lineHeight = (16 * scale).sp,
-                            color = Color.DarkGray
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width((1).dp))
-                }
-
-                // Dreta: Nou Joc (o Spacer si és Daily)
-                if (!isDaily) {
-                    Button(
-                        onClick = {
-                            shouldSaveOnExit = false
-                            GameStateManager.clearGame(context, mode, difficulty, isDaily, isZenMode)
-                            resetTrigger++
-                            hadErrorsDuringGame = false
-                        },
-                        modifier = Modifier
-                            .height((50 * scale).dp)
-                            .width((180 * scale).dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text(strings.newGame, fontSize = (20 * scale).sp)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width((180 * scale).dp))
-                }
-            }
-
-            Spacer(modifier = Modifier.height((8 * scale).dp))
-
-            // FILA 2: Nivell + Timer (esquerra) | Reiniciar (dreta)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                // Esquerra: Spacer per equilibrar
-                Spacer(
-                    modifier = Modifier
-                        .width((160 * scale).dp)
-                )
-
-                // Centre: Nivell + Timer
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.Top)
-                ) {
-                    Text(
-                        text = when (difficulty) {
-                            Difficulty.EASY -> strings.difficultyEasy
-                            Difficulty.MEDIUM -> strings.difficultyMedium
-                            Difficulty.HARD -> strings.difficultyHard
-                        },
-                        modifier = Modifier.padding(bottom = 0.dp),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = (24 * scale).sp,
-                            lineHeight = (18 * scale).sp
-                        )
-                        )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        IconButton(
-                            onClick = {
-                                if (isPaused) {
-                                    startTimeOffset = pausedAtSeconds
-                                    isPaused = false
-                                } else {
-                                    isPaused = true
-                                    pausedAtSeconds = currentElapsedSeconds
-                                    showPauseDialog = true
-                                }
-                            },
-                            modifier = Modifier.size((36 * scale).dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                contentDescription = if (isPaused) strings.resume else strings.pause,
-                                modifier = Modifier.size((24 * scale).dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width((4 * scale).dp))
-                        if (isZenMode) {
-                            Text(
-                                text = "${strings.moves}: $moveCount",
-                                fontSize = (24 * scale).sp,
-                                color = Color(0xFF4CAF50))
-                        } else {
-                            Text(text = displayTimerText, fontSize = (24 * scale).sp)
-                        }
-                    }
-                }
-
-                // Dreta: Reiniciar
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            moveHistory.clear()
-                            boardState = initialBoard.map { row -> row.map { cell -> cell.copy() } }
-                            selectedCell = null
-                            selectedNumber = null
-                            moveCount = 0
-                            hadErrorsDuringGame = false
-                            hintsRemaining = when (difficulty) {
-                                Difficulty.EASY -> 5
-                                Difficulty.MEDIUM -> 3
-                                Difficulty.HARD -> 1
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .width((180 * scale).dp),
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text(strings.reset, fontSize = (20 * scale).sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height((12 * scale).dp))
-
-            // FILA 3: Tauler
-            SudokuBoard(
-                board = boardState,
-                selectedCell = selectedCell,
-                onCellClick = { row, col ->
-                    if (!isPaused && !boardState[row][col].isFixed) {
-                        if (isPencilMode) {
-                            selectedCell = Pair(row, col)
-                            showDrawingCanvas = true
-                        } else {
-                            selectedCell = Pair(row, col)
-                        }
+                        isPaused = true
+                        pausedAtSeconds = currentElapsedSeconds
+                        showPauseDialog = true
                     }
                 },
-                onCellLongClick = { row, col ->
-                    if (!isPaused && notesMode == NotesMode.AUTO && !boardState[row][col].isFixed) {
-                        val validNotes = getValidNotesForCell(row, col)
-                        updateBoard(boardState.mapIndexed { r, rowList ->
-                            rowList.mapIndexed { c, cell ->
-                                if (r == row && c == col) cell.copy(notes = validNotes, value = 0) else cell
-                            }
-                        })
+                onNew = {
+                    shouldSaveOnExit = false
+                    GameStateManager.clearGame(context, mode, difficulty, isDaily, isZenMode)
+                    moveHistory.clear()
+                    resetTrigger++
+                },
+                onReset = {
+                    inkRevision++
+                    moveHistory.clear()
+                    boardState = initialBoard.map { row -> row.map { it.copy() } }
+                    selectedCell = null
+                    moveCount = 0
+                    hadErrorsDuringGame = false
+                    hintsRemaining = when (difficulty) {
+                        Difficulty.EASY -> 5
+                        Difficulty.MEDIUM -> 3
+                        Difficulty.HARD -> 1
                     }
                 }
             )
-
-            Spacer(modifier = Modifier.height((10 * scale).dp))
-
-            // Fila de números
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = (3 * scale).dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                for (number in 1..9) {
-                    Button(
-                        onClick = {
-                            if (!isPaused) {
-                                selectedCell?.let { (row, col) ->
-                                    if (!boardState[row][col].isFixed) {
-                                        selectedNumber = number
-                                        updateBoard(
-                                            boardState.mapIndexed { r, rowList ->
-                                                rowList.mapIndexed { c, cell ->
-                                                    if (r == row && c == col) {
-                                                        when (notesMode) {
-                                                            NotesMode.MANUAL -> {
-                                                                val newNotes = if (cell.notes.contains(number)) {
-                                                                    cell.notes - number
-                                                                } else {
-                                                                    cell.notes + number
-                                                                }
-                                                                cell.copy(notes = newNotes)
-                                                            }
-                                                            NotesMode.AUTO -> {
-                                                                cell.copy(value = number, notes = emptySet())
-                                                            }
-                                                            NotesMode.OFF -> {
-                                                                cell.copy(value = number, notes = emptySet())
-                                                            }
-                                                        }
-                                                    } else {
-                                                        cell
-                                                    }
-                                                }
-                                            }
-                                        )
-                                        if (notesMode != NotesMode.MANUAL) {
-                                            selectedCell = null
-                                        }
-                                        selectedNumber = null
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.size((52 * scale).dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selectedNumber == number) Color.Black else Color.White,
-                            contentColor = if (selectedNumber == number) Color.White else Color.Black
-                        ),
-                        border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text(text = number.toString(), fontSize = (40 * scale).sp)
+        },
+        board = { modifier ->
+            key(resetTrigger, inkRevision) {
+                SudokuBoard(
+                    board = boardState,
+                    selectedCell = selectedCell,
+                    solution = solution,
+                    handwritingEnabled = !isPaused && !showDrawingCanvas,
+                    onPenCellSelected = selectPenCell,
+                    onPenDigit = recognizePenDigit,
+                    onStrikeThrough = ::eraseStruckValue,
+                    modifier = modifier,
+                    onCellClick = { row, col ->
+                        if (!isPaused && !boardState[row][col].isFixed) {
+                            selectedCell = row to col
+                            if (isPencilMode) showDrawingCanvas = true
+                        }
+                    },
+                    onCellLongClick = { row, col ->
+                        val cell = boardState[row][col]
+                        if (!isPaused && notesMode == NotesMode.AUTO && !cell.isFixed) {
+                            updateCell(row, col, cell.copy(value = 0, notes = getValidNotesForCell(row, col)))
+                        }
                     }
-                }
+                )
             }
-
-            Spacer(modifier = Modifier.height((12 * scale).dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            isPencilMode = !isPencilMode
-                        }
-                    },
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .weight(1f)
-                        .padding(horizontal = (1 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isPencilMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        contentColor = if (isPencilMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(
-                        if (isPencilMode) strings.pencilOn else strings.pencilOff,
-                        fontSize = (20 * scale).sp
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            notesMode = when (notesMode) {
-                                NotesMode.OFF -> NotesMode.MANUAL
-                                NotesMode.MANUAL -> {
-                                    showAutoNotesDialog = true
-                                    NotesMode.AUTO
-                                }
-                                NotesMode.AUTO -> NotesMode.OFF
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height((50 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = when (notesMode) {
-                            NotesMode.OFF -> MaterialTheme.colorScheme.surface
-                            else -> MaterialTheme.colorScheme.primary
-                        },
-                        contentColor = when (notesMode) {
-                            NotesMode.OFF -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.onPrimary
-                        }
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(
-                        text = when (notesMode) {
-                            NotesMode.OFF -> strings.notesOff
-                            NotesMode.MANUAL -> strings.notesManual
-                            NotesMode.AUTO -> strings.notesAuto
-                        },
-                        fontSize = (20 * scale).sp
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        if (!isPaused) {
-                            selectedCell?.let { (row, col) ->
-                                if (!boardState[row][col].isFixed) {
-                                    updateBoard(
-                                        boardState.mapIndexed { r, rowList ->
-                                            rowList.mapIndexed { c, cell ->
-                                                if (r == row && c == col) {
-                                                    cell.copy(value = 0, notes = emptySet())
-                                                } else {
-                                                    cell
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .weight(1f)
-                        .padding(horizontal = (1 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(strings.erase, fontSize = (20 * scale).sp)
-                }
-
-                Button(
-                    onClick = {
-                        if (!isPaused && hintsRemaining > 0) {
-                            val emptyCells = mutableListOf<Pair<Int, Int>>()
-                            for (r in 0 until 9) {
-                                for (c in 0 until 9) {
-                                    if (boardState[r][c].value == 0 && !boardState[r][c].isFixed) {
-                                        emptyCells.add(Pair(r, c))
-                                    }
-                                }
-                            }
-                            if (emptyCells.isNotEmpty()) {
-                                val (r, c) = emptyCells.random()
-                                updateBoard(
-                                    boardState.mapIndexed { row, rowList ->
-                                        rowList.mapIndexed { col, cell ->
-                                            if (row == r && col == c) {
-                                                cell.copy(value = solution[r][c], notes = emptySet())
-                                            } else {
-                                                cell
-                                            }
-                                        }
-                                    }
-                                )
-                                hintsRemaining--
-                            }
-                        }
-                    },
-                    enabled = hintsRemaining > 0,
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .weight(1f)
-                        .padding(horizontal = (1 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text("${strings.hint} ($hintsRemaining)", fontSize = (20 * scale).sp)
-                }
-
-                Button(
-                    onClick = {
-                        if (!isPaused && moveHistory.isNotEmpty()) {
-                            boardState = moveHistory.removeAt(moveHistory.lastIndex)
-                        }
-                    },
-                    enabled = moveHistory.isNotEmpty(),
-                    modifier = Modifier
-                        .height((50 * scale).dp)
-                        .weight(1f)
-                        .padding(horizontal = (1 * scale).dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    ),
-                    border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground)
-                ) {
-                    Text(strings.undo, fontSize = (20 * scale).sp)
-                }
+        },
+        controls = {
+            val notesLabel = when (notesMode) {
+                NotesMode.OFF -> strings.notesOff
+                NotesMode.MANUAL -> strings.notesManual
+                NotesMode.AUTO -> strings.notesAuto
             }
+            PuzzleControls(
+                enabled = canEnter,
+                onNumber = { number ->
+                    selectedCell?.let { (row, col) ->
+                        enterDigit(row, col, number)
+                        if (notesMode != NotesMode.MANUAL) selectedCell = null
+                    }
+                },
+                actions = listOf(
+                    PuzzleAction(strings.writingPanel, Icons.Default.Edit, !isPaused, isPencilMode) {
+                        isPencilMode = !isPencilMode
+                    },
+                    PuzzleAction(notesLabel, Icons.AutoMirrored.Filled.Notes, !isPaused, notesMode != NotesMode.OFF) {
+                        notesMode = when (notesMode) {
+                            NotesMode.OFF -> NotesMode.MANUAL
+                            NotesMode.MANUAL -> {
+                                showAutoNotesDialog = true
+                                NotesMode.AUTO
+                            }
+                            NotesMode.AUTO -> NotesMode.OFF
+                        }
+                    },
+                    PuzzleAction(strings.erase, Icons.AutoMirrored.Filled.Backspace, canEnter && hasEntry) {
+                        selectedCell?.let { (row, col) -> eraseCell(row, col) }
+                    },
+                    PuzzleAction("${strings.hint} ($hintsRemaining)", Icons.Default.Lightbulb, !isPaused && hintsRemaining > 0) {
+                        val emptyCells = boardState.flatMapIndexed { row, cells ->
+                            cells.mapIndexedNotNull { col, cell ->
+                                if (cell.value == 0 && !cell.isFixed) row to col else null
+                            }
+                        }
+                        emptyCells.randomOrNull()?.let { (row, col) ->
+                            updateCell(row, col, boardState[row][col].copy(value = solution[row][col], notes = emptySet()))
+                            hintsRemaining--
+                        }
+                    },
+                    PuzzleAction(strings.undo, Icons.AutoMirrored.Filled.Undo, !isPaused && moveHistory.isNotEmpty()) {
+                        boardState = moveHistory.removeAt(moveHistory.lastIndex)
+                    }
+                )
+            )
         }
-    }
+    )
 
     // Diàleg canvas dibuix
     if (showDrawingCanvas) {
@@ -1353,29 +666,7 @@ fun GameScreen(
                     onDigitRecognized = { digit ->
                         selectedCell?.let { (row, col) ->
                             if (!boardState[row][col].isFixed && digit in 1..9) {
-                                updateBoard(
-                                    boardState.mapIndexed { r, rowList ->
-                                        rowList.mapIndexed { c, cell ->
-                                            if (r == row && c == col) {
-                                                when (notesMode) {
-                                                    NotesMode.MANUAL -> {
-                                                        val newNotes = if (cell.notes.contains(digit)) {
-                                                            cell.notes - digit
-                                                        } else {
-                                                            cell.notes + digit
-                                                        }
-                                                        cell.copy(notes = newNotes)
-                                                    }
-                                                    NotesMode.AUTO, NotesMode.OFF -> {
-                                                        cell.copy(value = digit, notes = emptySet())
-                                                    }
-                                                }
-                                            } else {
-                                                cell
-                                            }
-                                        }
-                                    }
-                                )
+                                enterDigit(row, col, digit)
                                 showDrawingCanvas = false
                             }
                         }
@@ -1421,49 +712,6 @@ fun GameScreen(
                 }
             },
             dismissButton = null
-        )
-    }
-
-    // Diàleg d'error
-    if (showErrorDialog) {
-        LaunchedEffect(Unit) {
-            pausedAtSeconds = currentElapsedSeconds
-            isPaused = true
-        }
-
-        AlertDialog(
-            onDismissRequest = {
-                showErrorDialog = false
-                startTimeOffset = pausedAtSeconds
-                isPaused = false
-            },
-            title = {
-                Text(
-                    text = strings.error,
-                    fontSize = (32 * scale).sp,
-                    lineHeight = (40 * scale).sp,
-                    color = Color.Red
-                )
-            },
-            text = {
-                Text(
-                    text = strings.errorMessage,
-                    fontSize = (24 * scale).sp,
-                    lineHeight = (32 * scale).sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showErrorDialog = false
-                        startTimeOffset = pausedAtSeconds
-                        isPaused = false
-                    },
-                    modifier = Modifier.height((50 * scale).dp)
-                ) {
-                    Text(strings.review, fontSize = (22 * scale).sp)
-                }
-            }
         )
     }
 
@@ -1687,167 +935,109 @@ fun GameScreen(
     }
 }
 
+private fun SudokuCell.isIncorrect(expected: Int): Boolean = !isFixed && value != 0 && value != expected
+
 @Composable
-fun SudokuBoard(
+private fun SudokuBoard(
     board: List<List<SudokuCell>>,
-    // ✅ ESBORRAT: solution (no s'usava)
     selectedCell: Pair<Int, Int>?,
+    solution: List<List<Int>>,
+    handwritingEnabled: Boolean,
+    onPenCellSelected: (Int, Int) -> Unit,
+    onPenDigit: (Int, Int, Int) -> Unit,
+    onStrikeThrough: (Int, Int, Int) -> Boolean,
     onCellClick: (Int, Int) -> Unit,
-    onCellLongClick: ((Int, Int) -> Unit)? = null
+    onCellLongClick: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val scale = AdaptiveSizes.getScaleFactor()
+    val palette = puzzleColors()
     val strings = rememberStrings()
-    val configuration = LocalConfiguration.current
-    val screenWidthDp = configuration.screenWidthDp
-    val cellSize = (screenWidthDp - 32) / 9
-    val noteScale = (cellSize / 40f).coerceIn(0.2f, 2.2f)
-    val notePadding = when {
-        screenWidthDp < 360 -> (2 * scale).dp
-        screenWidthDp < 600 -> (2 * scale).dp
-        else -> (8 * scale).dp
-    }
+    val shape = RoundedCornerShape(8.dp)
+    val handwriting = boardHandwriting(
+        enabled = handwritingEnabled,
+        editableValue = { row, col -> board[row][col].takeUnless { it.isFixed }?.value },
+        onStrikeThrough = onStrikeThrough,
+        onCellSelected = onPenCellSelected,
+        onDigit = onPenDigit
+    )
 
-    Column(
-        modifier = Modifier
-            .aspectRatio(1f)
-            .border((3 * scale).dp, Color.Black)
+    BoxWithConstraints(
+        modifier.aspectRatio(1f).clip(shape).border(2.dp, palette.grid, shape)
+            .then(handwriting)
+            .drawWithContent {
+                drawContent()
+                for (line in 1..8) {
+                    val heavy = line % 3 == 0
+                    val color = if (heavy) palette.grid else palette.line
+                    val width = if (heavy) 1.8.dp.toPx() else 0.65.dp.toPx()
+                    val x = size.width * line / 9f
+                    val y = size.height * line / 9f
+                    drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
+                    drawLine(color, Offset(0f, y), Offset(size.width, y), width)
+                }
+            }
     ) {
-        for (row in 0 until 9) {
-            Row(modifier = Modifier.weight(1f)) {
-                for (col in 0 until 9) {
-                    val cell = board[row][col]
-                    val isSelected = selectedCell == Pair(row, col)
+        val cellSize = maxWidth.value / 9f
+        val digitSize = (cellSize * 0.53f).coerceIn(15f, 40f).sp
+        val noteSize = (cellSize * 0.21f).coerceIn(6f, 16f).sp
 
-                    val textColor = when {
-                        cell.isFixed -> Color(0xFF263238)
-                        cell.value == 0 -> Color.Black
-                        else -> Color.DarkGray //(0xFF2196F3)
-                    }
-
-                    val topBorder = when {
-                        row == 3 || row == 6 -> (2 * scale).dp
-                        else -> (0.5 * scale).dp
-                    }
-
-                    val leftBorder = when {
-                        col == 3 || col == 6 -> (2 * scale).dp
-                        else -> (0.5 * scale).dp
-                    }
-
-                    val bottomBorder = if (row == 8) 0.dp else (0.5 * scale).dp
-                    val rightBorder = if (col == 8) 0.dp else (0.5 * scale).dp
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(
-                                when {
-                                    isSelected -> Color(0xFFFFCCBC)
-                                    cell.isFixed -> Color.LightGray
-                                    else -> Color.White
-                                }
-                            )
-                            .semantics {
-                                contentDescription = "${strings.row} ${row + 1}, ${strings.column} ${col + 1}: ${if (cell.value != 0) cell.value else strings.cellEmpty}${if (isSelected) ", ${strings.selected}" else ""}"
-                            }
-                            .combinedClickable(
-                                onClick = { onCellClick(row, col) },
-                                onLongClick = { onCellLongClick?.invoke(row, col) }
-                            )
-                            .drawBehind {
-                                drawLine(
-                                    color = Color.Black,
-                                    start = Offset(0f, topBorder.toPx() / 2),
-                                    end = Offset(size.width, topBorder.toPx() / 2),
-                                    strokeWidth = topBorder.toPx()
+        Column(Modifier.fillMaxSize()) {
+            for (row in 0..8) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    for (col in 0..8) {
+                        val cell = board[row][col]
+                        val selected = selectedCell?.first == row && selectedCell.second == col
+                        val incorrect = cell.isIncorrect(solution[row][col])
+                        val background = when {
+                            incorrect -> palette.errorBackground
+                            selected -> palette.tint
+                            cell.isFixed -> palette.fixed
+                            else -> palette.surface
+                        }
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().background(background)
+                                .then(
+                                    when {
+                                        incorrect -> Modifier.padding(2.dp).border(1.5.dp, palette.error, RoundedCornerShape(4.dp))
+                                        selected -> Modifier.padding(2.dp).border(1.5.dp, palette.accent, RoundedCornerShape(4.dp))
+                                        else -> Modifier
+                                    }
                                 )
-                                drawLine(
-                                    color = Color.Black,
-                                    start = Offset(leftBorder.toPx() / 2, 0f),
-                                    end = Offset(leftBorder.toPx() / 2, size.height),
-                                    strokeWidth = leftBorder.toPx()
+                                .semantics {
+                                    val value = if (cell.value == 0) strings.cellEmpty else cell.value.toString()
+                                    val selection = if (selected) ", ${strings.selected}" else ""
+                                    contentDescription = "${strings.row} ${row + 1}, ${strings.column} ${col + 1}: $value$selection"
+                                    if (incorrect) stateDescription = strings.incorrectDigit
+                                }
+                                .combinedClickable(
+                                    enabled = handwritingEnabled && !cell.isFixed,
+                                    onClick = { onCellClick(row, col) },
+                                    onLongClick = { onCellLongClick(row, col) }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (cell.value != 0) {
+                                Text(
+                                    cell.value.toString(),
+                                    fontSize = digitSize,
+                                    lineHeight = digitSize,
+                                    color = when {
+                                        incorrect -> palette.error
+                                        cell.isFixed -> palette.ink
+                                        else -> palette.accent
+                                    },
+                                    fontWeight = if (cell.isFixed) FontWeight.Bold else FontWeight.Medium
                                 )
-                                if (bottomBorder > 0.dp) {
-                                    drawLine(
-                                        color = Color.Black,
-                                        start = Offset(
-                                            0f,
-                                            size.height - bottomBorder.toPx() / 2
-                                        ),
-                                        end = Offset(
-                                            size.width,
-                                            size.height - bottomBorder.toPx() / 2
-                                        ),
-                                        strokeWidth = bottomBorder.toPx()
-                                    )
-                                }
-                                if (rightBorder > 0.dp) {
-                                    drawLine(
-                                        color = Color.Black,
-                                        start = Offset(size.width - rightBorder.toPx() / 2, 0f),
-                                        end = Offset(
-                                            size.width - rightBorder.toPx() / 2,
-                                            size.height
-                                        ),
-                                        strokeWidth = rightBorder.toPx()
-                                    )
-                                }
-
-                                if (isSelected) {
-                                    drawRect(
-                                        color = Color.Black,
-                                        style = Stroke(width = 4.dp.toPx() * scale)
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (cell.value != 0) {
-                            Text(
-                                text = cell.value.toString(),
-                                fontSize = (30 * scale).sp,
-                                color = textColor,
-                                fontWeight = if (cell.isFixed) FontWeight.Bold else FontWeight.Normal
-                            )
-                        } else if (cell.notes.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(notePadding),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy((0 * noteScale).dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    for (rowNotes in 0 until 3) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .weight(1f),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            for (colNotes in 0 until 3) {
-                                                val noteNumber = rowNotes * 3 + colNotes + 1
-                                                Box(
-                                                    modifier = Modifier.weight(1f),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = if (cell.notes.contains(noteNumber)) {
-                                                            noteNumber.toString()
-                                                        } else {
-                                                            ""
-                                                        },
-                                                        fontSize = (10 * noteScale).sp,
-                                                        color = Color.DarkGray,
-                                                        textAlign = TextAlign.Center,
-                                                        fontWeight = FontWeight.Bold,
-                                                        lineHeight = (8 * noteScale).sp
-                                                    )
+                            } else if (cell.notes.isNotEmpty()) {
+                                Column(Modifier.fillMaxSize().padding(3.dp)) {
+                                    for (noteRow in 0..2) {
+                                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                                            for (noteCol in 0..2) {
+                                                val note = noteRow * 3 + noteCol + 1
+                                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                                    if (note in cell.notes) {
+                                                        Text(note.toString(), fontSize = noteSize, lineHeight = noteSize, color = palette.muted)
+                                                    }
                                                 }
                                             }
                                         }
