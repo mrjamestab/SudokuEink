@@ -2,25 +2,41 @@ package com.ktacrack.sudokueink
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.text.font.FontStyle
-
 
 @Composable
 fun MainScreen(
     currentMode: String? = null,
     onModeSelected: (String) -> Unit = {},
-    onGameModeSelected: (GameMode, Difficulty, Boolean) -> Unit = { _, _, _ -> },  // ← MODIFICAT: afegit Boolean
+    onGameModeSelected: (GameMode, Difficulty, Boolean) -> Unit = { _, _, _ -> },
     onStatisticsClick: () -> Unit = {},
     onDailySudokuClick: () -> Unit = {},
     onAchievementsClick: () -> Unit = {},
@@ -28,449 +44,221 @@ fun MainScreen(
     onThemeChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
-    var currentLanguage by remember { mutableStateOf(LanguageManager.loadLanguage(context)) }
-    var isDarkTheme by remember { mutableStateOf(ThemeManager.loadDarkMode(context)) }
-    var isZenMode by remember { mutableStateOf(false) }  // ← NOU: estat Mode Zen
-    val scale = AdaptiveSizes.getScaleFactor()
-    var showAlreadyPlayedDialog by remember { mutableStateOf(false) }
-
-    BackHandler(enabled = currentMode != null) {
-        isZenMode = false  // Reset quan tornem
+    val palette = puzzleColors()
+    var language by remember { mutableStateOf(LanguageManager.loadLanguage(context)) }
+    var dark by remember { mutableStateOf(ThemeManager.loadDarkMode(context)) }
+    var zen by rememberSaveable(currentMode) { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var dailyPlayed by remember { mutableStateOf(false) }
+    val strings = when (language) {
+        Language.CATALAN -> StringsCa
+        Language.SPANISH -> StringsEs
+        Language.ENGLISH -> StringsEn
+    }
+    val goBack = {
+        zen = false
         onBackToMainMenu()
     }
+    BackHandler(enabled = currentMode != null, onBack = goBack)
 
-    key(currentLanguage, isDarkTheme, currentMode) {
-        val strings = when (currentLanguage) {
-            Language.CATALAN -> StringsCa
-            Language.SPANISH -> StringsEs
-            Language.ENGLISH -> StringsEn
-        }
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (currentMode == null) {
-                // ✅ SELECTOR IDIOMA/TEMA (sempre dalt dreta)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding((16 * scale).dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Spacer(modifier = Modifier.height((46 * scale).dp))
-
-                    // Botons idioma
-                    Row(horizontalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
-                        Button(
-                            onClick = {
-                                currentLanguage = Language.CATALAN
-                                LanguageManager.saveLanguage(context, Language.CATALAN)
-                            },
-                            modifier = Modifier.size((60 * scale).dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (currentLanguage == Language.CATALAN) Color.Black else Color.White,
-                                contentColor = if (currentLanguage == Language.CATALAN) Color.White else Color.Black
-                            ),
-                            border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("CA", fontSize = (34 * scale).sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                currentLanguage = Language.SPANISH
-                                LanguageManager.saveLanguage(context, Language.SPANISH)
-                            },
-                            modifier = Modifier.size((60 * scale).dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (currentLanguage == Language.SPANISH) Color.Black else Color.White,
-                                contentColor = if (currentLanguage == Language.SPANISH) Color.White else Color.Black
-                            ),
-                            border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("ES", fontSize = (34 * scale).sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                currentLanguage = Language.ENGLISH
-                                LanguageManager.saveLanguage(context, Language.ENGLISH)
-                            },
-                            modifier = Modifier.size((60 * scale).dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (currentLanguage == Language.ENGLISH) Color.Black else Color.White,
-                                contentColor = if (currentLanguage == Language.ENGLISH) Color.White else Color.Black
-                            ),
-                            border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("EN", fontSize = (34 * scale).sp)
-                        }
+    Column(
+        Modifier.fillMaxSize().background(palette.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (currentMode == null) {
+                    Surface(color = palette.tint, shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.GridOn, null, Modifier.padding(12.dp).size(24.dp), tint = palette.accent)
                     }
-
-                    Spacer(modifier = Modifier.height((12 * scale).dp))
-
-                    // Botons tema
-                    Row(horizontalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
-                        Button(
-                            onClick = {
-                                isDarkTheme = false
-                                ThemeManager.saveDarkMode(context, false)
-                                onThemeChange(false)
-                            },
-                            modifier = Modifier.size(width = (80 * scale).dp, height = (50 * scale).dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (!isDarkTheme) Color.Black else Color.White,
-                                contentColor = if (!isDarkTheme) Color.White else Color.Black
-                            ),
-                            border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("☀️", fontSize = (34 * scale).sp)
+                    Box {
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Default.Settings, strings.settingsTitle, tint = palette.ink)
                         }
-
-                        Button(
-                            onClick = {
-                                isDarkTheme = true
-                                ThemeManager.saveDarkMode(context, true)
-                                onThemeChange(true)
-                            },
-                            modifier = Modifier.size(width = (80 * scale).dp, height = (50 * scale).dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDarkTheme) Color.Black else Color.White,
-                                contentColor = if (isDarkTheme) Color.White else Color.Black
-                            ),
-                            border = BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.onBackground),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("🌙", fontSize = (34 * scale).sp)
-                        }
-                    }
-                }
-
-                //  CONTINGUT CENTRAT (títol + botons)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding((16 * scale).dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = strings.appTitle,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = (48 * scale).sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-
-                    Spacer(modifier = Modifier.height((40 * scale).dp))
-
-                    Button(
-                        onClick = { onModeSelected("NORMAL") },
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f)
-                    ) {
-                        Text(strings.normalMode, fontSize = (34 * scale).sp)
-                    }
-
-                    Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                    Button(
-                        onClick = { onModeSelected("ATTACK") },
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f)
-                    ) {
-                        Text(strings.attackMode, fontSize = (34 * scale).sp)
-                    }
-
-                    Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                    // Botó Daily
-                    Button(
-                        onClick = {
-                            if (DailySudokuManager.hasPlayedToday(context)) {
-                                showAlreadyPlayedDialog =
-                                    true  //  Mostra diàleg sense canviar pantalla
-                            } else {
-                                onDailySudokuClick()  // Navega normalment
-                            }
-                        },
-                        modifier = Modifier
-                            //.height((80 * scale).dp)
-                            .wrapContentHeight()
-                            .fillMaxWidth(0.8f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFF9800),
-                            contentColor = Color.White
-                    ),
-                        border = BorderStroke((2 * scale).dp, Color(0xFFF57C00))
-                    ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("📅 ${strings.dailySudoku}", fontSize = (34 * scale).sp)
-                        Text(
-                            text = "${strings.todayDifficulty}: ${DailySudokuManager.getDailyDifficultyName(strings)}",
-                            fontSize = (24 * scale).sp,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-
-                    // Diàleg "Ja has jugat avui"
-                    if (showAlreadyPlayedDialog) {
-                        AlertDialog(
-                            onDismissRequest = { showAlreadyPlayedDialog = false },
-                            title = {
-                                Text(
-                                    text = strings.alreadyPlayedToday,
-                                    fontSize = (32 * scale).sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            text = {
-                                Column {
-                                    Text(
-                                        text = "${strings.dailyBestTime}: ${formatTime(DailySudokuManager.getDailyBestTime(context))}",
-                                        fontSize = (26 * scale).sp
-                                    )
-                                    Spacer(modifier = Modifier.height((8 * scale).dp))
-                                    Text(
-                                        text = "🔥 ${strings.currentStreak}: ${DailySudokuManager.getCurrentStreak(context)} ${strings.days}",
-                                        fontSize = (24 * scale).sp,
-                                        color = Color(0xFFFF9800),
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = (30 * scale).sp
-                                    )
-                                }
-                            },
-                            confirmButton = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy((4 * scale).dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            showAlreadyPlayedDialog = false
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .wrapContentHeight(),
-                                    ) {
-                                        Text(strings.back, fontSize = (20 * scale).sp)
+                        DropdownMenu(expanded = showSettings, onDismissRequest = { showSettings = false }) {
+                            val languages = listOf(
+                                Language.CATALAN to strings.catalan,
+                                Language.SPANISH to strings.spanish,
+                                Language.ENGLISH to strings.english
+                            )
+                            for ((option, label) in languages) {
+                                DropdownMenuItem(
+                                    text = { Text(label, fontWeight = if (option == language) FontWeight.Bold else FontWeight.Normal) },
+                                    onClick = {
+                                        language = option
+                                        LanguageManager.saveLanguage(context, option)
+                                        showSettings = false
                                     }
-                                }
+                                )
                             }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height((32 * scale).dp))
-
-                    Button(
-                        onClick = onStatisticsClick,
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
-                        ),
-                        border = BorderStroke((2 * scale).dp, Color.Black)
-                    ) {
-                        Text(strings.statistics, fontSize = (34 * scale).sp)
-                    }
-
-                    Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                    Button(
-                        onClick = onAchievementsClick,
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
-                        ),
-                        border = BorderStroke((2 * scale).dp, Color.Black)
-                    ) {
-                        Text(strings.achievements, fontSize = (34 * scale).sp)
-                    }
-                }
-
-                // ✅ TEXT "CREATED BY" (sempre baix)
-                Text(
-                    text = strings.createdBy,
-                    fontSize = (20 * scale).sp,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(bottom = (8 * scale).dp)
-                )
-
-
-            } else {
-                // ✅ SUBMENU DIFICULTATS AMB MODE ZEN
-                val gameMode = try {
-                    GameMode.valueOf(currentMode)
-                } catch (e: Exception) {
-                    GameMode.NORMAL
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding((16 * scale).dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(modifier = Modifier.height((46 * scale).dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        Button(
-                            onClick = {
-                                isZenMode = false  // Reset Mode Zen quan tornem
-                                onBackToMainMenu()
-                            },
-                            modifier = Modifier
-                                .height((50 * scale).dp)
-                                .width((160 * scale).dp),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text(strings.back, fontSize = (24 * scale).sp)
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(if (dark) strings.lightTheme else strings.darkTheme) },
+                                leadingIcon = {
+                                    Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, null)
+                                },
+                                onClick = {
+                                    dark = !dark
+                                    ThemeManager.saveDarkMode(context, dark)
+                                    onThemeChange(dark)
+                                    showSettings = false
+                                }
+                            )
                         }
                     }
-
-                    Spacer(modifier = Modifier.weight(0.5f))
-
-                    Text(
-                        text = if (gameMode == GameMode.NORMAL) strings.normalMode else strings.attackMode,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = (48 * scale).sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height((40 * scale).dp))
-
-                    // NOU: Toggle Mode Zen
-                    if (gameMode == GameMode.NORMAL) {
-                        ZenModeToggle(
-                            isZenMode = isZenMode,
-                            onToggle = { isZenMode = it },
-                            scale = scale,
-                            strings = strings
-                        )
-
-                        Spacer(modifier = Modifier.height((32 * scale).dp))
+                } else {
+                    IconButton(onClick = goBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, strings.back, tint = palette.ink)
                     }
+                }
+            }
 
-                    // Botons de dificultat
-                    Button(
-                        onClick = { onGameModeSelected(gameMode, Difficulty.EASY, isZenMode) },
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f)
+            Spacer(Modifier.height(20.dp))
+            if (currentMode == null) {
+                Text(
+                    strings.appTitle,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+                Spacer(Modifier.height(24.dp))
+                MenuTile(
+                    title = strings.dailySudokuTitle,
+                    detail = "${strings.todayDifficulty} · ${DailySudokuManager.getDailyDifficultyName(strings)}",
+                    icon = Icons.Default.CalendarToday,
+                    featured = true,
+                    onClick = {
+                        if (DailySudokuManager.hasPlayedToday(context)) dailyPlayed = true
+                        else onDailySudokuClick()
+                    }
+                )
+                Spacer(Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MenuTile(strings.normalMode, icon = Icons.Default.GridOn, onClick = { onModeSelected("NORMAL") })
+                    MenuTile(strings.attackMode, icon = Icons.Default.Timer, onClick = { onModeSelected("ATTACK") })
+                    MenuTile(strings.statistics.removePrefix("📊 "), icon = Icons.Default.BarChart, onClick = onStatisticsClick)
+                    MenuTile(strings.achievements, icon = Icons.Default.EmojiEvents, onClick = onAchievementsClick)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(strings.createdBy, color = palette.muted, style = MaterialTheme.typography.labelMedium)
+            } else {
+                val gameMode = if (currentMode == "ATTACK") GameMode.ATTACK else GameMode.NORMAL
+                Text(
+                    if (gameMode == GameMode.NORMAL) strings.normalMode else strings.attackMode,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+                Spacer(Modifier.height(22.dp))
+                if (gameMode == GameMode.NORMAL) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (zen) palette.tint else palette.surface,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, palette.line)
                     ) {
-                        Text(strings.difficultyEasy, fontSize = (34 * scale).sp)
+                        Row(
+                            Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(strings.zenMode, style = MaterialTheme.typography.titleMedium, color = palette.ink)
+                                Text(strings.zenModeDescription, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                            }
+                            Switch(
+                                checked = zen,
+                                onCheckedChange = { zen = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = palette.accent,
+                                    checkedThumbColor = palette.onAccent,
+                                    uncheckedTrackColor = palette.background,
+                                    uncheckedThumbColor = palette.muted,
+                                    uncheckedBorderColor = palette.grid
+                                )
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                    Button(
-                        onClick = { onGameModeSelected(gameMode, Difficulty.MEDIUM, isZenMode) },
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f)
-                    ) {
-                        Text(strings.difficultyMedium, fontSize = (34 * scale).sp)
+                    Spacer(Modifier.height(18.dp))
+                }
+                val levels = listOf(
+                    Difficulty.EASY to strings.difficultyEasy,
+                    Difficulty.MEDIUM to strings.difficultyMedium,
+                    Difficulty.HARD to strings.difficultyHard
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    levels.forEachIndexed { index, (difficulty, title) ->
+                        MenuTile(title, level = index + 1, onClick = { onGameModeSelected(gameMode, difficulty, zen) })
                     }
-
-                    Spacer(modifier = Modifier.height((20 * scale).dp))
-
-                    Button(
-                        onClick = { onGameModeSelected(gameMode, Difficulty.HARD, isZenMode) },
-                        modifier = Modifier
-                            .height((70 * scale).dp)
-                            .fillMaxWidth(0.8f)
-                    ) {
-                        Text(strings.difficultyHard, fontSize = (34 * scale).sp)
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
+    }
+
+    if (dailyPlayed) {
+        AlertDialog(
+            onDismissRequest = { dailyPlayed = false },
+            title = { Text(strings.alreadyPlayedToday) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${strings.dailyBestTime} · ${formatTime(DailySudokuManager.getDailyBestTime(context))}")
+                    Text("${strings.currentStreak} · ${DailySudokuManager.getCurrentStreak(context)} ${strings.days}")
+                }
+            },
+            confirmButton = { TextButton(onClick = { dailyPlayed = false }) { Text(strings.back) } }
+        )
     }
 }
 
-// ✨ COMPONENT NOU: Toggle Mode Zen
 @Composable
-fun ZenModeToggle(
-    isZenMode: Boolean,
-    onToggle: (Boolean) -> Unit,
-    scale: Float,
-    strings: Strings
+private fun MenuTile(
+    title: String,
+    detail: String? = null,
+    icon: ImageVector? = null,
+    level: Int = 0,
+    featured: Boolean = false,
+    onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(0.75f)
-            .height((100 * scale).dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isZenMode)
-                Color(0xFFE8F5E9)  // Verd suau quan actiu
-            else
-                MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = if (isZenMode)
-            BorderStroke((3 * scale).dp, Color(0xFF4CAF50))
-        else
-            BorderStroke((2 * scale).dp, MaterialTheme.colorScheme.outline)
+    val palette = puzzleColors()
+    val contentColor = if (featured) palette.onAccent else palette.ink
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(if (featured) 22.dp else 15.dp),
+        color = if (featured) palette.accent else palette.surface,
+        contentColor = contentColor,
+        border = if (featured) null else BorderStroke(1.dp, palette.line)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = (20 * scale).dp,    // Esquerra
-                    end = (26 * scale).dp,      // Dreta
-                    top = (8 * scale).dp,       // Dalt (reduït)
-                    bottom = (8 * scale).dp     // Baix (reduït)
-                ),
+            Modifier.heightIn(min = if (featured) 96.dp else 60.dp).padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "🧘 ${strings.zenMode}",
-                    fontSize = (28 * scale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isZenMode) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = strings.zenModeDescription,
-                    fontSize = (24 * scale).sp,
-                    color = if (isZenMode) Color(0xFF388E3C) else Color.Gray
-                )
+            if (icon != null) {
+                Icon(icon, null, Modifier.size(24.dp), tint = if (featured) contentColor else palette.accent)
+            } else {
+                Canvas(Modifier.size(24.dp)) {
+                    val barWidth = size.width / 6f
+                    repeat(3) { index ->
+                        val height = size.height * (0.32f + index * 0.28f)
+                        drawRect(
+                            if (index < level) palette.accent else palette.line,
+                            topLeft = Offset(index * barWidth * 2f, size.height - height),
+                            size = Size(barWidth, height)
+                        )
+                    }
+                }
             }
-
-            Switch(
-                checked = isZenMode,
-                onCheckedChange = onToggle,
-                modifier = Modifier.scale(scale * 1.5f),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF4CAF50),
-                    checkedTrackColor = Color(0xFF81C784),
-                    uncheckedThumbColor = Color.Gray,
-                    uncheckedTrackColor = Color.LightGray
-                )
-            )
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = if (featured) 23.sp else 17.sp, fontWeight = FontWeight.SemiBold)
+                detail?.let { Text(it, color = contentColor.copy(alpha = 0.87f), style = MaterialTheme.typography.bodyMedium) }
+            }
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp))
         }
     }
 }
