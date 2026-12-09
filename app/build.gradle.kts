@@ -13,8 +13,8 @@ android {
         applicationId = "com.ktacrack.sudokueink"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -42,6 +42,7 @@ android {
         }
         // Debug sense R8 per facilitar el desenvolupament
         debug {
+            applicationIdSuffix = ".debug"
             isMinifyEnabled = false
             resValue(
                 "string",
